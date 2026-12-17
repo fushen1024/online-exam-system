@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:context="http://www.springframework.org/schema/context"
+       xmlns:mvc="http://www.springframework.org/schema/mvc"
+       xsi:schemaLocation="
+           http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd
+           http://www.springframework.org/schema/context http://www.springframework.org/schema/context/spring-context.xsd
+           http://www.springframework.org/schema/mvc http://www.springframework.org/schema/mvc/spring-mvc.xsd">
+
+    <!-- ================= 只扫描 Controller 与 ControllerAdvice ================= -->
+    <context:component-scan base-package="com.exam.controller" use-default-filters="false">
+        <context:include-filter type="annotation" expression="org.springframework.stereotype.Controller"/>
+        <context:include-filter type="annotation" expression="org.springframework.web.bind.annotation.RestController"/>
+        <context:include-filter type="annotation" expression="org.springframework.web.bind.annotation.ControllerAdvice"/>
+    </context:component-scan>
+    <context:component-scan base-package="com.exam.common" use-default-filters="false">
+        <context:include-filter type="annotation" expression="org.springframework.web.bind.annotation.ControllerAdvice"/>
+    </context:component-scan>
+
+    <!-- ================= 注解驱动 + JSON 消息转换 ================= -->
+    <mvc:annotation-driven>
+        <mvc:message-converters register-defaults="true">
+            <bean class="org.springframework.http.converter.StringHttpMessageConverter">
+                <constructor-arg value="UTF-8"/>
+            </bean>
+            <bean class="org.springframework.http.converter.json.MappingJackson2HttpMessageConverter">
+                <property name="defaultCharset" value="UTF-8"/>
+                <property name="objectMapper">
+                    <bean class="com.exam.common.JacksonObjectMapperFactory"/>
+                </property>
+            </bean>
+        </mvc:message-converters>
+    </mvc:annotation-driven>
+
+    <!-- ================= 静态资源 ================= -->
+    <mvc:default-servlet-handler/>
+    <mvc:resources mapping="/static/**" location="/static/"/>
+
+    <!-- ================= 视图解析器（JSP） ================= -->
+    <bean class="org.springframework.web.servlet.view.InternalResourceViewResolver">
+        <property name="prefix" value="/WEB-INF/views/"/>
+        <property name="suffix" value=".jsp"/>
+        <property name="contentType" value="text/html;charset=UTF-8"/>
+    </bean>
+
+    <!-- ================= 文件上传（Servlet 3.0 标准解析器，上限 25MB） ================= -->
+    <bean id="multipartResolver" class="org.springframework.web.multipart.support.StandardServletMultipartResolver"/>
+
+    <!-- ================= 拦截器 ================= -->
+    <mvc:interceptors>
+        <!-- 1. CSRF：所有 POST 请求 -->
+        <mvc:interceptor>
+            <mvc:mapping path="/**"/>
+            <bean class="com.exam.interceptor.CsrfInterceptor"/>
+        </mvc:interceptor>
+
+        <!-- 2. 登录态：除公开路径外的全部 -->
+        <mvc:interceptor>
+            <mvc:mapping path="/**"/>
+            <mvc:exclude-mapping path="/"/>
+            <mvc:exclude-mapping path="/login"/>
+            <mvc:exclude-mapping path="/register"/>
+            <mvc:exclude-mapping path="/auth/login"/>
+            <mvc:exclude-mapping path="/auth/register"/>
+            <mvc:exclude-mapping path="/auth/logout"/>
+            <mvc:exclude-mapping path="/static/**"/>
+            <mvc:exclude-mapping path="/error"/>
+            <bean class="com.exam.interceptor.LoginInterceptor" autowire="constructor"/>
+        </mvc:interceptor>
+
+        <!-- 3. 角色：URL 前缀与登录角色必须匹配 -->
+        <mvc:interceptor>
+            <mvc:mapping path="/admin/**"/>
+            <mvc:mapping path="/teacher/**"/>
+            <mvc:mapping path="/student/**"/>
+            <bean class="com.exam.interceptor.RoleInterceptor"/>
+        </mvc:interceptor>
+
+        <!-- 4. 考试守卫：作答类接口必须为本人 IN_PROGRESS 试卷 -->
+        <mvc:interceptor>
+            <mvc:mapping path="/student/exam/paper"/>
+            <mvc:mapping path="/student/exam/save-answer"/>
+            <mvc:mapping path="/student/exam/submit"/>
+            <bean class="com.exam.interceptor.ExamGuardInterceptor"/>
+        </mvc:interceptor>
+    </mvc:interceptors>
+
+    <!-- 全局异常处理由 @ControllerAdvice 组件扫描自动注册（com.exam.common.GlobalExceptionHandler） -->
+
+</beans>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.MessageMapper">
+
+    <sql id="Base_Column_List">
+        m.id, m.sender_id, m.msg_type, m.title, m.content, m.ref_id,
+        m.target_type, m.target_id, m.created_at
+    </sql>
+
+    <insert id="insert" parameterType="com.exam.entity.Message"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO message (sender_id, msg_type, title, content, ref_id, target_type, target_id)
+        VALUES (#{senderId}, #{msgType}, #{title}, #{content},
+                #{refId,jdbcType=BIGINT}, #{targetType}, #{targetId})
+    </insert>
+
+    <select id="selectById" resultType="com.exam.entity.Message">
+        SELECT <include refid="Base_Column_List"/>
+        FROM message m
+        WHERE m.id = #{id}
+    </select>
+
+    <!-- 学生消息列表：以 message_read 投递记录为准，必须带 user_id 条件 -->
+    <select id="selectByUserPage" resultType="com.exam.entity.Message">
+        SELECT <include refid="Base_Column_List"/>,
+               s.real_name AS sender_name,
+               mr.is_read AS is_read,
+               mr.read_at AS read_at
+        FROM message_read mr
+        INNER JOIN message m ON m.id = mr.message_id
+        LEFT JOIN sys_user s ON s.id = m.sender_id
+        WHERE mr.user_id = #{userId}
+        <if test="unreadOnly != null and unreadOnly == 1">
+            AND mr.is_read = 0
+        </if>
+        ORDER BY m.created_at DESC, m.id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countByUser" resultType="long">
+        SELECT COUNT(1)
+        FROM message_read mr
+        INNER JOIN message m ON m.id = mr.message_id
+        WHERE mr.user_id = #{userId}
+        <if test="unreadOnly != null and unreadOnly == 1">
+            AND mr.is_read = 0
+        </if>
+    </select>
+
+</mapper>

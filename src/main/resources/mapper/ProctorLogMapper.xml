@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.ProctorLogMapper">
+
+    <sql id="Base_Column_List">
+        l.id, l.exam_id, l.paper_id, l.student_id, l.event_type, l.detail,
+        l.client_time, l.created_at
+    </sql>
+
+    <!-- 只追加，不修改不删除 -->
+    <insert id="insert" parameterType="com.exam.entity.ProctorLog"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO proctor_log (exam_id, paper_id, student_id, event_type, detail,
+                                 client_time, created_at)
+        VALUES (#{examId}, #{paperId}, #{studentId}, #{eventType}, #{detail},
+                #{clientTime}, NOW())
+    </insert>
+
+    <!-- 时间线：按服务端接收时间升序 -->
+    <select id="selectByPaperId" resultType="com.exam.entity.ProctorLog">
+        SELECT <include refid="Base_Column_List"/>,
+               u.student_no AS student_no,
+               u.real_name AS real_name
+        FROM proctor_log l
+        LEFT JOIN sys_user u ON u.id = l.student_id
+        WHERE l.paper_id = #{paperId}
+        ORDER BY l.created_at ASC, l.id ASC
+    </select>
+
+    <!-- 异常事件条数：口径与 ExamPaperMapper.selectByExamId 保持一致 -->
+    <select id="countAbnormal" resultType="int">
+        SELECT COUNT(1) FROM proctor_log
+        WHERE paper_id = #{paperId}
+          AND event_type IN ('SWITCH_TAB','EXIT_FULLSCREEN','MULTI_TAB','RECORD_STOP',
+                             'RECORD_UPLOAD_FAIL','CAMERA_STOP','CAMERA_UPLOAD_FAIL',
+                             'COPY_ATTEMPT','DEVTOOL_ATTEMPT','LOCATION_DENIED','LOCATION_OUT')
+    </select>
+
+    <select id="countByType" resultType="int">
+        SELECT COUNT(1) FROM proctor_log
+        WHERE paper_id = #{paperId} AND event_type = #{eventType}
+    </select>
+
+    <!-- 试卷尚未生成（paper_id = 0）时的定位放行留痕：取最新一条 -->
+    <select id="selectLatestBypassMarker" resultType="com.exam.entity.ProctorLog">
+        SELECT <include refid="Base_Column_List"/>
+        FROM proctor_log l
+        WHERE l.exam_id = #{examId}
+          AND l.student_id = #{studentId}
+          AND l.paper_id = 0
+          AND l.event_type = 'LOCATION_BYPASS'
+        ORDER BY l.id DESC
+        LIMIT 1
+    </select>
+
+</mapper>

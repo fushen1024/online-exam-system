@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.PaperRuleMapper">
+
+    <sql id="Base_Column_List">
+        r.id, r.teacher_id, r.name, r.total_score, r.suggest_duration, r.description,
+        r.created_at, r.updated_at
+    </sql>
+
+    <insert id="insert" parameterType="com.exam.entity.PaperRule"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO paper_rule (teacher_id, name, total_score, suggest_duration, description)
+        VALUES (#{teacherId}, #{name}, #{totalScore}, #{suggestDuration}, #{description})
+    </insert>
+
+    <update id="update" parameterType="com.exam.entity.PaperRule">
+        UPDATE paper_rule
+        SET name = #{name},
+            total_score = #{totalScore},
+            suggest_duration = #{suggestDuration},
+            description = #{description}
+        WHERE id = #{id} AND teacher_id = #{teacherId}
+    </update>
+
+    <delete id="deleteByIdAndTeacher">
+        DELETE FROM paper_rule WHERE id = #{id} AND teacher_id = #{teacherId}
+    </delete>
+
+    <select id="selectByIdAndTeacher" resultType="com.exam.entity.PaperRule">
+        SELECT <include refid="Base_Column_List"/>,
+               (SELECT COUNT(1) FROM exam e WHERE e.rule_id = r.id) AS exam_count
+        FROM paper_rule r
+        WHERE r.id = #{id} AND r.teacher_id = #{teacherId}
+    </select>
+
+    <select id="selectByTeacher" resultType="com.exam.entity.PaperRule">
+        SELECT <include refid="Base_Column_List"/>,
+               (SELECT COUNT(1) FROM exam e WHERE e.rule_id = r.id) AS exam_count
+        FROM paper_rule r
+        WHERE r.teacher_id = #{teacherId}
+        ORDER BY r.id DESC
+    </select>
+
+    <select id="countByTeacher" resultType="int">
+        SELECT COUNT(1) FROM paper_rule WHERE teacher_id = #{teacherId}
+    </select>
+
+</mapper>

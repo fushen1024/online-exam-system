@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:context="http://www.springframework.org/schema/context"
+       xmlns:tx="http://www.springframework.org/schema/tx"
+       xmlns:task="http://www.springframework.org/schema/task"
+       xsi:schemaLocation="
+           http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd
+           http://www.springframework.org/schema/context http://www.springframework.org/schema/context/spring-context.xsd
+           http://www.springframework.org/schema/tx http://www.springframework.org/schema/tx/spring-tx.xsd
+           http://www.springframework.org/schema/task http://www.springframework.org/schema/task/spring-task.xsd">
+
+    <!-- ================= 扫描业务组件（不含 Controller，Controller 由 SpringMVC 容器管理） ================= -->
+    <context:component-scan base-package="com.exam">
+        <context:exclude-filter type="annotation" expression="org.springframework.stereotype.Controller"/>
+        <context:exclude-filter type="annotation" expression="org.springframework.web.bind.annotation.RestController"/>
+        <context:exclude-filter type="annotation" expression="org.springframework.web.bind.annotation.ControllerAdvice"/>
+    </context:component-scan>
+
+    <!-- ================= 引入配置文件 ================= -->
+    <context:property-placeholder location="classpath:jdbc.properties"
+                                  system-properties-mode="OVERRIDE"
+                                  ignore-resource-not-found="false"/>
+
+    <!-- ================= 数据源 HikariCP ================= -->
+    <bean id="dataSource" class="com.zaxxer.hikari.HikariDataSource" destroy-method="close">
+        <property name="driverClassName" value="${jdbc.driver}"/>
+        <property name="jdbcUrl" value="${jdbc.url}"/>
+        <property name="username" value="${jdbc.username}"/>
+        <property name="password" value="${jdbc.password}"/>
+        <property name="maximumPoolSize" value="${jdbc.pool.maxSize}"/>
+        <property name="minimumIdle" value="${jdbc.pool.minIdle}"/>
+        <property name="connectionTimeout" value="${jdbc.pool.connectionTimeout}"/>
+        <property name="idleTimeout" value="${jdbc.pool.idleTimeout}"/>
+        <property name="maxLifetime" value="${jdbc.pool.maxLifetime}"/>
+        <property name="poolName" value="ExamHikariPool"/>
+    </bean>
+
+    <!-- ================= MyBatis SqlSessionFactory ================= -->
+    <bean id="sqlSessionFactory" class="org.mybatis.spring.SqlSessionFactoryBean">
+        <property name="dataSource" ref="dataSource"/>
+        <property name="typeAliasesPackage" value="com.exam.entity"/>
+        <property name="mapperLocations" value="classpath*:mapper/**/*.xml"/>
+        <property name="configLocation" value="classpath:mybatis-config.xml"/>
+    </bean>
+
+    <!-- ================= Mapper 接口扫描 ================= -->
+    <bean class="org.mybatis.spring.mapper.MapperScannerConfigurer">
+        <property name="sqlSessionFactoryBeanName" value="sqlSessionFactory"/>
+        <property name="basePackage" value="com.exam.mapper"/>
+    </bean>
+
+    <!-- ================= 事务管理 ================= -->
+    <bean id="transactionManager" class="org.springframework.jdbc.datasource.DataSourceTransactionManager">
+        <property name="dataSource" ref="dataSource"/>
+    </bean>
+    <tx:annotation-driven transaction-manager="transactionManager"/>
+
+    <!-- ================= 定时任务 ================= -->
+    <task:annotation-driven scheduler="taskScheduler"/>
+    <bean id="taskScheduler" class="org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler">
+        <property name="poolSize" value="4"/>
+        <property name="threadNamePrefix" value="exam-job-"/>
+        <property name="waitForTasksToCompleteOnShutdown" value="true"/>
+    </bean>
+
+    <!-- 批量批改线程池（大小由 LlmGradeService 按配置动态创建，此处仅提供默认 Bean） -->
+    <bean id="llmExecutor" class="org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor">
+        <property name="corePoolSize" value="3"/>
+        <property name="maxPoolSize" value="3"/>
+        <property name="queueCapacity" value="500"/>
+        <property name="threadNamePrefix" value="llm-grade-"/>
+    </bean>
+
+</beans>

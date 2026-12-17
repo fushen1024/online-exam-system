@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.ExamPaperQuestionMapper">
+
+    <sql id="Base_Column_List">
+        q.id, q.paper_id, q.question_id, q.sort_order, q.type_name, q.answer_form,
+        q.stem_snapshot, q.options_snapshot, q.answer_snapshot, q.reference_snapshot,
+        q.rubric_snapshot, q.analysis_snapshot, q.score, q.is_correct, q.got_score,
+        q.ai_score, q.ai_comment, q.teacher_comment, q.teacher_reviewed, q.graded_at
+    </sql>
+
+    <!-- 批量写快照；快照主键无需回填（学生端按 paperId 重新查询），故不启用 useGeneratedKeys -->
+    <insert id="insertBatch">
+        INSERT INTO exam_paper_question
+            (paper_id, question_id, sort_order, type_name, answer_form, stem_snapshot,
+             options_snapshot, answer_snapshot, reference_snapshot, rubric_snapshot,
+             analysis_snapshot, score)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.paperId}, #{item.questionId}, #{item.sortOrder}, #{item.typeName}, #{item.answerForm},
+             #{item.stemSnapshot}, #{item.optionsSnapshot}, #{item.answerSnapshot}, #{item.referenceSnapshot},
+             #{item.rubricSnapshot}, #{item.analysisSnapshot}, #{item.score})
+        </foreach>
+    </insert>
+
+    <select id="selectById" resultType="com.exam.entity.ExamPaperQuestion">
+        SELECT <include refid="Base_Column_List"/>
+        FROM exam_paper_question q
+        WHERE q.id = #{id}
+    </select>
+
+    <!-- 教师端 / 批改用：完整快照 + 学生作答 -->
+    <select id="selectByPaperId" resultType="com.exam.entity.ExamPaperQuestion">
+        SELECT <include refid="Base_Column_List"/>,
+               a.answer_choice AS answer_choice,
+               a.answer_text AS answer_text,
+               a.saved_at AS saved_at
+        FROM exam_paper_question q
+        LEFT JOIN exam_answer a ON a.paper_question_id = q.id AND a.paper_id = q.paper_id
+        WHERE q.paper_id = #{paperId}
+        ORDER BY q.sort_order ASC
+    </select>
+
+    <!-- 学生端：严禁返回 answer_snapshot / reference_snapshot / rubric_snapshot / analysis_snapshot -->
+    <select id="selectForStudent" resultType="com.exam.entity.ExamPaperQuestion">
+        SELECT q.id, q.paper_id, q.sort_order, q.type_name, q.answer_form,
+               q.stem_snapshot, q.options_snapshot, q.score,
+               a.answer_choice AS answer_choice,
+               a.answer_text AS answer_text
+        FROM exam_paper_question q
+        LEFT JOIN exam_answer a ON a.paper_question_id = q.id AND a.paper_id = q.paper_id
+        WHERE q.paper_id = #{paperId}
+        ORDER BY q.sort_order ASC
+    </select>
+
+    <select id="countByPaperId" resultType="int">
+        SELECT COUNT(1) FROM exam_paper_question WHERE paper_id = #{paperId}
+    </select>
+
+    <update id="updateObjectiveGrade">
+        UPDATE exam_paper_question
+        SET is_correct = #{isCorrect}, got_score = #{gotScore}, graded_at = #{gradedAt}
+        WHERE id = #{id}
+    </update>
+
+    <!-- ai_score / ai_comment 永不覆盖教师复核结果 -->
+    <update id="updateAiResult">
+        UPDATE exam_paper_question
+        SET ai_score = #{aiScore}, ai_comment = #{aiComment}, graded_at = #{gradedAt}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateGotScoreIfNotReviewed">
+        UPDATE exam_paper_question
+        SET got_score = #{gotScore}, graded_at = #{gradedAt}
+        WHERE id = #{id} AND teacher_reviewed = 0
+    </update>
+
+    <update id="updateTeacherReview">
+        UPDATE exam_paper_question
+        SET got_score = #{gotScore},
+            teacher_comment = #{teacherComment},
+            teacher_reviewed = #{reviewed},
+            graded_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="cancelTeacherReview">
+        UPDATE exam_paper_question
+        SET teacher_reviewed = 0, teacher_comment = NULL
+        WHERE id = #{id}
+    </update>
+
+    <!-- 批量批改候选：未复核的主观题（含学生作答与试卷归属信息） -->
+    <select id="selectSubjectiveForBatch" resultType="com.exam.entity.ExamPaperQuestion">
+        SELECT <include refid="Base_Column_List"/>,
+               a.answer_text AS answer_text,
+               a.answer_choice AS answer_choice
+        FROM exam_paper_question q
+        LEFT JOIN exam_answer a ON a.paper_question_id = q.id AND a.paper_id = q.paper_id
+        WHERE q.answer_form = 'TEXT'
+          AND q.teacher_reviewed = 0
+          AND q.paper_id IN
+          <foreach collection="paperIds" item="pid" open="(" separator="," close=")">#{pid}</foreach>
+        ORDER BY q.paper_id ASC, q.sort_order ASC
+    </select>
+
+    <select id="countUngradedSubjective" resultType="int">
+        SELECT COUNT(1) FROM exam_paper_question
+        WHERE paper_id = #{paperId} AND answer_form = 'TEXT' AND got_score IS NULL
+    </select>
+
+    <!-- 各题正确率：按试卷题目维度统计 -->
+    <select id="selectQuestionAccuracy" resultType="java.util.LinkedHashMap">
+        SELECT q.sort_order AS sortOrder,
+               q.type_name AS typeName,
+               q.stem_snapshot AS stem,
+               q.score AS score,
+               COUNT(1) AS totalCount,
+               SUM(CASE WHEN q.is_correct = 1 THEN 1 ELSE 0 END) AS correctCount
+        FROM exam_paper_question q
+        INNER JOIN exam_paper p ON p.id = q.paper_id
+        WHERE p.exam_id = #{examId}
+          AND p.status IN ('SUBMITTED','FORCE_SUBMITTED')
+          AND q.answer_form IN ('SINGLE','MULTI','JUDGE')
+        GROUP BY q.question_id, q.sort_order, q.type_name, q.stem_snapshot, q.score
+        ORDER BY q.sort_order ASC
+    </select>
+
+    <!-- 错题榜 -->
+    <select id="selectWrongRank" resultType="java.util.LinkedHashMap">
+        SELECT q.question_id AS questionId,
+               q.sort_order AS sortOrder,
+               q.type_name AS typeName,
+               q.stem_snapshot AS stem,
+               COUNT(1) AS wrongCount
+        FROM exam_paper_question q
+        INNER JOIN exam_paper p ON p.id = q.paper_id
+        WHERE p.exam_id = #{examId}
+          AND p.status IN ('SUBMITTED','FORCE_SUBMITTED')
+          AND q.answer_form IN ('SINGLE','MULTI','JUDGE')
+          AND q.is_correct = 0
+        GROUP BY q.question_id, q.sort_order, q.type_name, q.stem_snapshot
+        ORDER BY wrongCount DESC, q.sort_order ASC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

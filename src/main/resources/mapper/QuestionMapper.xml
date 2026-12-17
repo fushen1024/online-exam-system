@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.QuestionMapper">
+
+    <sql id="Base_Column_List">
+        q.id, q.type_id, q.teacher_id, q.stem, q.stem_hash, q.answer,
+        q.reference_answer, q.rubric, q.analysis, q.difficulty, q.knowledge,
+        q.default_score, q.enabled, q.created_at, q.updated_at,
+        t.name AS type_name,
+        t.answer_form AS answer_form
+    </sql>
+
+    <!-- 列表 / 导出共用筛选条件：必须带 teacher_id 且只查 enabled=1 -->
+    <sql id="Common_Filter">
+        WHERE q.teacher_id = #{teacherId}
+          AND q.enabled = 1
+        <if test="difficultyMin != null">
+            AND q.difficulty &gt;= #{difficultyMin}
+        </if>
+        <if test="difficultyMax != null">
+            AND q.difficulty &lt;= #{difficultyMax}
+        </if>
+        <if test="knowledgeList != null and knowledgeList.size() &gt; 0">
+            AND q.knowledge IN
+            <foreach collection="knowledgeList" item="k" open="(" separator="," close=")">#{k}</foreach>
+        </if>
+        <if test="keyword != null and keyword != ''">
+            AND q.stem LIKE CONCAT('%', #{keyword}, '%')
+        </if>
+    </sql>
+
+    <!-- 列表查询条件 -->
+    <sql id="List_Filter">
+        <include refid="Common_Filter"/>
+        <if test="typeId != null">
+            AND q.type_id = #{typeId}
+        </if>
+    </sql>
+
+    <!-- 导出查询条件 -->
+    <sql id="Export_Filter">
+        <include refid="Common_Filter"/>
+        <if test="typeIds != null and typeIds.size() &gt; 0">
+            AND q.type_id IN
+            <foreach collection="typeIds" item="tid" open="(" separator="," close=")">#{tid}</foreach>
+        </if>
+        <if test="questionId != null">
+            AND q.id = #{questionId}
+        </if>
+    </sql>
+
+    <select id="countByFilter" resultType="long">
+        SELECT COUNT(1)
+        FROM question q
+        <include refid="List_Filter"/>
+    </select>
+
+    <!-- 题库分页：必须带 teacher_id 条件 -->
+    <select id="selectByFilter" resultType="com.exam.entity.Question">
+        SELECT <include refid="Base_Column_List"/>
+        FROM question q
+        LEFT JOIN question_type t ON t.id = q.type_id
+        <include refid="List_Filter"/>
+        ORDER BY q.id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <!-- 题目详情：必须带 teacher_id 条件 -->
+    <select id="selectByIdAndTeacher" resultType="com.exam.entity.Question">
+        SELECT <include refid="Base_Column_List"/>
+        FROM question q
+        LEFT JOIN question_type t ON t.id = q.type_id
+        WHERE q.id = #{id} AND q.teacher_id = #{teacherId}
+    </select>
+
+    <!-- 查重：必须带 teacher_id 条件 -->
+    <select id="selectByStemHash" resultType="com.exam.entity.Question">
+        SELECT q.id, q.stem, q.stem_hash
+        FROM question q
+        WHERE q.teacher_id = #{teacherId} AND q.stem_hash = #{stemHash} AND q.enabled = 1
+        ORDER BY q.id ASC
+        LIMIT 1
+    </select>
+
+    <!-- 导入查重：一次性取出本教师全部 id 与 stem_hash -->
+    <select id="selectIdAndHashAll" resultType="com.exam.entity.Question">
+        SELECT q.id, q.stem_hash
+        FROM question q
+        WHERE q.teacher_id = #{teacherId} AND q.enabled = 1
+    </select>
+
+    <!-- 批量入库后回查自增主键：必须带 teacher_id 条件 -->
+    <select id="selectIdAndHashByStemHashes" resultType="com.exam.entity.Question">
+        SELECT q.id, q.stem_hash
+        FROM question q
+        WHERE q.teacher_id = #{teacherId}
+          AND q.enabled = 1
+          AND q.stem_hash IN
+          <foreach collection="stemHashes" item="h" open="(" separator="," close=")">#{h}</foreach>
+    </select>
+
+    <!-- 导出：按 question_type.sort_order → question.id 排序 -->
+    <select id="selectForExport" resultType="com.exam.entity.Question">
+        SELECT <include refid="Base_Column_List"/>
+        FROM question q
+        LEFT JOIN question_type t ON t.id = q.type_id
+        <include refid="Export_Filter"/>
+        ORDER BY t.sort_order ASC, q.id ASC
+    </select>
+
+    <insert id="insert" parameterType="com.exam.entity.Question"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO question (type_id, teacher_id, stem, stem_hash, answer,
+                              reference_answer, rubric, analysis, difficulty,
+                              knowledge, default_score, enabled)
+        VALUES (#{typeId}, #{teacherId}, #{stem}, #{stemHash},
+                #{answer,jdbcType=VARCHAR},
+                #{referenceAnswer,jdbcType=VARCHAR},
+                #{rubric,jdbcType=VARCHAR},
+                #{analysis,jdbcType=VARCHAR},
+                #{difficulty},
+                #{knowledge,jdbcType=VARCHAR},
+                #{defaultScore}, #{enabled})
+    </insert>
+
+    <!-- 批量插入：多值 INSERT，每批不超过 500 条；自增主键由 selectIdAndHashByStemHashes 回查 -->
+    <insert id="batchInsert">
+        INSERT INTO question (type_id, teacher_id, stem, stem_hash, answer,
+                              reference_answer, rubric, analysis, difficulty,
+                              knowledge, default_score, enabled)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.typeId}, #{item.teacherId}, #{item.stem}, #{item.stemHash},
+             #{item.answer,jdbcType=VARCHAR},
+             #{item.referenceAnswer,jdbcType=VARCHAR},
+             #{item.rubric,jdbcType=VARCHAR},
+             #{item.analysis,jdbcType=VARCHAR},
+             #{item.difficulty},
+             #{item.knowledge,jdbcType=VARCHAR},
+             #{item.defaultScore}, #{item.enabled})
+        </foreach>
+    </insert>
+
+    <!-- 编辑题目：必须带 teacher_id 条件 -->
+    <update id="update" parameterType="com.exam.entity.Question">
+        UPDATE question
+        SET type_id = #{typeId},
+            stem = #{stem},
+            stem_hash = #{stemHash},
+            answer = #{answer,jdbcType=VARCHAR},
+            reference_answer = #{referenceAnswer,jdbcType=VARCHAR},
+            rubric = #{rubric,jdbcType=VARCHAR},
+            analysis = #{analysis,jdbcType=VARCHAR},
+            difficulty = #{difficulty},
+            knowledge = #{knowledge,jdbcType=VARCHAR},
+            default_score = #{defaultScore}
+        WHERE id = #{id} AND teacher_id = #{teacherId}
+    </update>
+
+    <!-- 批量软删除：必须带 teacher_id 条件 -->
+    <update id="softDelete">
+        UPDATE question
+        SET enabled = 0
+        WHERE teacher_id = #{teacherId}
+          AND enabled = 1
+          AND id IN
+          <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+</mapper>

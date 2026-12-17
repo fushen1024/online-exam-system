@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.ScreenRecordMapper">
+
+    <sql id="Base_Column_List">
+        r.id, r.exam_id, r.paper_id, r.student_id, r.chunk_index, r.file_path,
+        r.file_size, r.mime_type, r.duration_ms, r.uploaded_at, r.expire_at,
+        r.deleted, r.deleted_at
+    </sql>
+
+    <!-- (paper_id, chunk_index) 唯一：重复上传覆盖同一分片 -->
+    <insert id="upsert" parameterType="com.exam.entity.ScreenRecord"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO screen_record (exam_id, paper_id, student_id, chunk_index, file_path,
+                                   file_size, mime_type, duration_ms, uploaded_at, expire_at,
+                                   deleted)
+        VALUES (#{examId}, #{paperId}, #{studentId}, #{chunkIndex}, #{filePath},
+                #{fileSize}, #{mimeType}, #{durationMs}, #{uploadedAt}, #{expireAt},
+                0)
+        ON DUPLICATE KEY UPDATE
+            exam_id     = VALUES(exam_id),
+            student_id  = VALUES(student_id),
+            file_path   = VALUES(file_path),
+            file_size   = VALUES(file_size),
+            mime_type   = VALUES(mime_type),
+            duration_ms = VALUES(duration_ms),
+            uploaded_at = VALUES(uploaded_at),
+            expire_at   = VALUES(expire_at),
+            deleted     = 0,
+            deleted_at  = NULL
+    </insert>
+
+    <select id="selectById" resultType="com.exam.entity.ScreenRecord">
+        SELECT <include refid="Base_Column_List"/>
+        FROM screen_record r
+        WHERE r.id = #{id}
+    </select>
+
+    <!-- 教师端按 chunk_index 顺序连续播放 -->
+    <select id="selectByPaperId" resultType="com.exam.entity.ScreenRecord">
+        SELECT <include refid="Base_Column_List"/>
+        FROM screen_record r
+        WHERE r.paper_id = #{paperId}
+        ORDER BY r.chunk_index ASC
+    </select>
+
+    <select id="countByPaperId" resultType="int">
+        SELECT COUNT(1) FROM screen_record WHERE paper_id = #{paperId}
+    </select>
+
+    <!-- 过期扫描，走 idx_expire(deleted, expire_at) -->
+    <select id="selectExpired" resultType="com.exam.entity.ScreenRecord">
+        SELECT <include refid="Base_Column_List"/>
+        FROM screen_record r
+        WHERE r.deleted = 0 AND r.expire_at &lt; #{now}
+        ORDER BY r.expire_at ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 只标记删除，保留数据库行便于审计 -->
+    <update id="markDeleted">
+        UPDATE screen_record SET deleted = 1, deleted_at = NOW()
+        WHERE id = #{id} AND deleted = 0
+    </update>
+
+    <!-- 管理员全局概览：未删除分片占用 -->
+    <select id="sumActiveFileSize" resultType="long">
+        SELECT COALESCE(SUM(file_size), 0) FROM screen_record WHERE deleted = 0
+    </select>
+
+    <select id="countActive" resultType="int">
+        SELECT COUNT(1) FROM screen_record WHERE deleted = 0
+    </select>
+
+</mapper>

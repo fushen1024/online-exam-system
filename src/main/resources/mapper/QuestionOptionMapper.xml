@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.QuestionOptionMapper">
+
+    <sql id="Base_Column_List">
+        id, question_id, label, content, is_correct, sort_order
+    </sql>
+
+    <select id="selectByQuestionId" resultType="com.exam.entity.QuestionOption">
+        SELECT <include refid="Base_Column_List"/>
+        FROM question_option
+        WHERE question_id = #{questionId}
+        ORDER BY sort_order ASC, id ASC
+    </select>
+
+    <!-- 批量新增选项：多值 INSERT，每批不超过 500 条 -->
+    <insert id="batchInsert">
+        INSERT INTO question_option (question_id, label, content, is_correct, sort_order)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.questionId}, #{item.label}, #{item.content}, #{item.isCorrect}, #{item.sortOrder})
+        </foreach>
+    </insert>
+
+    <delete id="deleteByQuestionId">
+        DELETE FROM question_option WHERE question_id = #{questionId}
+    </delete>
+
+</mapper>

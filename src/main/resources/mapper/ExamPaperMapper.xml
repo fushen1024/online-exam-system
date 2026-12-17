@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.ExamPaperMapper">
+
+    <sql id="Base_Column_List">
+        p.id, p.exam_id, p.student_id, p.paper_no, p.status, p.started_at, p.deadline_at,
+        p.submitted_at, p.submit_type, p.switch_count, p.fullscreen_exit_count, p.multi_tab_count,
+        p.location_passed, p.location_lat, p.location_lng, p.location_accuracy, p.location_distance,
+        p.location_bypass, p.record_enabled, p.camera_enabled, p.last_active_at,
+        p.created_at, p.updated_at
+    </sql>
+
+    <insert id="insert" parameterType="com.exam.entity.ExamPaper"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO exam_paper (exam_id, student_id, paper_no, status, started_at, deadline_at,
+                                switch_count, fullscreen_exit_count, multi_tab_count,
+                                location_passed, location_lat, location_lng, location_accuracy,
+                                location_distance, location_bypass, record_enabled, camera_enabled,
+                                last_active_at)
+        VALUES (#{examId}, #{studentId}, #{paperNo}, #{status}, #{startedAt}, #{deadlineAt},
+                #{switchCount}, #{fullscreenExitCount}, #{multiTabCount},
+                #{locationPassed}, #{locationLat}, #{locationLng}, #{locationAccuracy},
+                #{locationDistance}, #{locationBypass}, #{recordEnabled}, #{cameraEnabled},
+                #{lastActiveAt})
+    </insert>
+
+    <select id="selectById" resultType="com.exam.entity.ExamPaper">
+        SELECT <include refid="Base_Column_List"/>
+        FROM exam_paper p
+        WHERE p.id = #{id}
+    </select>
+
+    <select id="selectByIdForUpdate" resultType="com.exam.entity.ExamPaper" useCache="false" flushCache="true">
+        SELECT <include refid="Base_Column_List"/>
+        FROM exam_paper p
+        WHERE p.id = #{id}
+        FOR UPDATE
+    </select>
+
+    <select id="selectByExamAndStudent" resultType="com.exam.entity.ExamPaper">
+        SELECT <include refid="Base_Column_List"/>
+        FROM exam_paper p
+        WHERE p.exam_id = #{examId} AND p.student_id = #{studentId}
+    </select>
+
+    <!-- 监考看板：含学生信息、答题进度、异常事件数 -->
+    <select id="selectByExamId" resultType="com.exam.entity.ExamPaper">
+        SELECT <include refid="Base_Column_List"/>,
+               u.student_no AS student_no,
+               u.real_name AS real_name,
+               e.max_switch_count AS switch_limit,
+               (SELECT COUNT(1) FROM exam_paper_question pq WHERE pq.paper_id = p.id) AS total_count,
+               (SELECT COUNT(1) FROM exam_answer a
+                 WHERE a.paper_id = p.id
+                   AND (a.answer_choice IS NOT NULL OR (a.answer_text IS NOT NULL AND a.answer_text &lt;&gt; ''))
+               ) AS answered_count,
+               (SELECT COUNT(1) FROM proctor_log l
+                 WHERE l.paper_id = p.id
+                   AND l.event_type IN ('SWITCH_TAB','EXIT_FULLSCREEN','MULTI_TAB','RECORD_STOP',
+                                        'RECORD_UPLOAD_FAIL','CAMERA_STOP','CAMERA_UPLOAD_FAIL',
+                                        'COPY_ATTEMPT','DEVTOOL_ATTEMPT','LOCATION_DENIED','LOCATION_OUT')
+               ) AS abnormal_count
+        FROM exam_paper p
+        INNER JOIN sys_user u ON u.id = p.student_id
+        INNER JOIN exam e ON e.id = p.exam_id
+        WHERE p.exam_id = #{examId}
+        ORDER BY u.student_no ASC
+    </select>
+
+    <select id="selectExpiredInProgress" resultType="com.exam.entity.ExamPaper">
+        SELECT <include refid="Base_Column_List"/>, e.end_time AS exam_end_at
+        FROM exam_paper p
+        INNER JOIN exam e ON e.id = p.exam_id
+        WHERE p.status = 'IN_PROGRESS'
+          AND (p.deadline_at IS NULL OR p.deadline_at &lt;= #{now} OR e.end_time &lt;= #{now})
+        ORDER BY LEAST(p.deadline_at, e.end_time) ASC, p.id ASC
+        LIMIT 500
+    </select>
+
+    <select id="selectInProgressByStudent" resultType="com.exam.entity.ExamPaper">
+        SELECT <include refid="Base_Column_List"/>,
+               e.title AS exam_title
+        FROM exam_paper p
+        INNER JOIN exam e ON e.id = p.exam_id
+        WHERE p.student_id = #{studentId} AND p.status = 'IN_PROGRESS'
+    </select>
+
+    <select id="selectByExamIds" resultType="com.exam.entity.ExamPaper">
+        SELECT <include refid="Base_Column_List"/>
+        FROM exam_paper p
+        WHERE p.exam_id IN
+        <foreach collection="examIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <!-- 交卷条件更新：只有影响行数为 1 的调用方才执行判分 -->
+    <update id="updateSubmitConditional">
+        UPDATE exam_paper
+        SET status = #{newStatus}, submitted_at = NOW(), submit_type = #{submitType}
+        WHERE id = #{id} AND status = 'IN_PROGRESS'
+    </update>
+
+    <update id="incrementSwitchCount">
+        UPDATE exam_paper SET switch_count = switch_count + 1, last_active_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="incrementFullscreenExitCount">
+        UPDATE exam_paper SET fullscreen_exit_count = fullscreen_exit_count + 1, last_active_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="incrementMultiTabCount">
+        UPDATE exam_paper SET multi_tab_count = multi_tab_count + 1, last_active_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateLocation">
+        UPDATE exam_paper
+        SET location_passed = #{passed},
+            location_lat = #{lat},
+            location_lng = #{lng},
+            location_accuracy = #{accuracy},
+            location_distance = #{distance},
+            last_active_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateLocationBypass">
+        UPDATE exam_paper SET location_bypass = #{bypass} WHERE id = #{id}
+    </update>
+
+    <update id="updateDeviceFlags">
+        UPDATE exam_paper
+        SET record_enabled = #{recordEnabled},
+            camera_enabled = #{cameraEnabled}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateLastActive">
+        UPDATE exam_paper SET last_active_at = NOW() WHERE id = #{id}
+    </update>
+
+    <select id="countAnswered" resultType="int">
+        SELECT COUNT(1) FROM exam_answer
+        WHERE paper_id = #{paperId}
+          AND (answer_choice IS NOT NULL OR (answer_text IS NOT NULL AND answer_text &lt;&gt; ''))
+    </select>
+
+    <select id="countSubmittedByExam" resultType="int">
+        SELECT COUNT(1) FROM exam_paper
+        WHERE exam_id = #{examId} AND status IN ('SUBMITTED','FORCE_SUBMITTED')
+    </select>
+
+    <select id="countByExam" resultType="int">
+        SELECT COUNT(1) FROM exam_paper WHERE exam_id = #{examId}
+    </select>
+
+    <select id="selectOwnedByExamIds" resultType="com.exam.entity.ExamPaper">
+        SELECT <include refid="Base_Column_List"/>
+        FROM exam_paper p
+        WHERE p.student_id = #{studentId} AND p.exam_id IN
+        <foreach collection="examIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+</mapper>

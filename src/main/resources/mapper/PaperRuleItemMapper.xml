@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.PaperRuleItemMapper">
+
+    <sql id="Base_Column_List">
+        i.id, i.rule_id, i.type_id, i.question_count, i.score_per_question,
+        i.difficulty_min, i.difficulty_max, i.knowledge_filter, i.sort_order
+    </sql>
+
+    <sql id="Join_Column_List">
+        <include refid="Base_Column_List"/>,
+        t.name AS type_name,
+        t.answer_form AS answer_form
+    </sql>
+
+    <!-- 明细主键无需回填，故不启用 useGeneratedKeys -->
+    <insert id="insertBatch">
+        INSERT INTO paper_rule_item
+            (rule_id, type_id, question_count, score_per_question,
+             difficulty_min, difficulty_max, knowledge_filter, sort_order)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.ruleId}, #{item.typeId}, #{item.questionCount}, #{item.scorePerQuestion},
+             #{item.difficultyMin}, #{item.difficultyMax}, #{item.knowledgeFilter}, #{item.sortOrder})
+        </foreach>
+    </insert>
+
+    <delete id="deleteByRuleId">
+        DELETE FROM paper_rule_item WHERE rule_id = #{ruleId}
+    </delete>
+
+    <select id="selectByRuleId" resultType="com.exam.entity.PaperRuleItem">
+        SELECT <include refid="Join_Column_List"/>
+        FROM paper_rule_item i
+        LEFT JOIN question_type t ON t.id = i.type_id
+        WHERE i.rule_id = #{ruleId}
+        ORDER BY i.sort_order ASC, i.id ASC
+    </select>
+
+    <select id="selectByRuleIds" resultType="com.exam.entity.PaperRuleItem">
+        SELECT <include refid="Join_Column_List"/>
+        FROM paper_rule_item i
+        LEFT JOIN question_type t ON t.id = i.type_id
+        WHERE i.rule_id IN
+        <foreach collection="ruleIds" item="rid" open="(" separator="," close=")">#{rid}</foreach>
+        ORDER BY i.rule_id ASC, i.sort_order ASC, i.id ASC
+    </select>
+
+</mapper>

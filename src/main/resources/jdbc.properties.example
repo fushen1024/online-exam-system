@@ -1,0 +1,13 @@
+# Copy to jdbc.properties locally. Never commit the filled-in file.
+jdbc.driver=com.mysql.cj.jdbc.Driver
+jdbc.url=jdbc:mysql://127.0.0.1:3306/exam_system_demo?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai
+jdbc.username=REPLACE_WITH_LOCAL_DB_USER
+jdbc.password=
+jdbc.pool.maxSize=10
+jdbc.pool.minIdle=2
+jdbc.pool.connectionTimeout=30000
+jdbc.pool.idleTimeout=600000
+jdbc.pool.maxLifetime=1800000
+storage.root=D:/exam-storage-local
+llm.aes.key=
+admin.init.password=

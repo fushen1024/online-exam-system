@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.SysUserMapper">
+
+    <sql id="Base_Column_List">
+        u.id, u.username, u.password_hash, u.real_name, u.student_no, u.role,
+        u.phone, u.email, u.enabled, u.fail_count, u.lock_until,
+        u.last_login_at, u.created_at, u.updated_at
+    </sql>
+
+    <select id="countEnabledByIdAndRole" resultType="int">
+        SELECT COUNT(1) FROM sys_user WHERE id = #{id} AND role = #{role} AND enabled = 1
+    </select>
+
+    <select id="selectById" resultType="com.exam.entity.SysUser">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sys_user u
+        WHERE u.id = #{id}
+    </select>
+
+    <select id="selectByUsername" resultType="com.exam.entity.SysUser">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sys_user u
+        WHERE u.username = #{username}
+    </select>
+
+    <select id="selectByStudentNo" resultType="com.exam.entity.SysUser">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sys_user u
+        WHERE u.student_no = #{studentNo}
+    </select>
+
+    <select id="countByUsername" resultType="int">
+        SELECT COUNT(1) FROM sys_user WHERE username = #{username}
+    </select>
+
+    <select id="countByStudentNo" resultType="int">
+        SELECT COUNT(1) FROM sys_user WHERE student_no = #{studentNo}
+    </select>
+
+    <select id="countByRole" resultType="int">
+        SELECT COUNT(1) FROM sys_user WHERE role = #{role}
+    </select>
+
+    <insert id="insert" parameterType="com.exam.entity.SysUser"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sys_user (username, password_hash, real_name, student_no, role,
+                              phone, email, enabled, fail_count)
+        VALUES (#{username}, #{passwordHash}, #{realName}, #{studentNo}, #{role},
+                #{phone,jdbcType=VARCHAR}, #{email,jdbcType=VARCHAR}, #{enabled}, #{failCount})
+    </insert>
+
+    <update id="updateEnabled">
+        UPDATE sys_user SET enabled = #{enabled}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updatePassword">
+        UPDATE sys_user SET password_hash = #{passwordHash}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateLoginSuccess">
+        UPDATE sys_user
+        SET fail_count = 0, lock_until = NULL, last_login_at = #{lastLoginAt}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateLoginFail">
+        UPDATE sys_user
+        SET fail_count = #{failCount}, lock_until = #{lockUntil,jdbcType=TIMESTAMP}
+        WHERE id = #{id}
+    </update>
+
+    <!-- ================= 教师管理（管理员端） ================= -->
+    <sql id="Teacher_Where">
+        WHERE u.role = 'TEACHER'
+        <if test="keyword != null and keyword != ''">
+            AND (u.username LIKE CONCAT('%', #{keyword}, '%')
+                 OR u.real_name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        <if test="enabled != null">
+            AND u.enabled = #{enabled}
+        </if>
+    </sql>
+
+    <select id="selectTeacherPage" resultType="com.exam.entity.SysUser">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sys_user u
+        <include refid="Teacher_Where"/>
+        ORDER BY u.created_at DESC, u.id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countTeachers" resultType="long">
+        SELECT COUNT(1)
+        FROM sys_user u
+        <include refid="Teacher_Where"/>
+    </select>
+
+    <!-- ================= 批量导入学生名单 ================= -->
+    <select id="selectByStudentNos" resultType="com.exam.entity.SysUser">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sys_user u
+        WHERE u.student_no IN
+        <foreach collection="studentNos" item="no" open="(" separator="," close=")">
+            #{no}
+        </foreach>
+    </select>
+
+</mapper>

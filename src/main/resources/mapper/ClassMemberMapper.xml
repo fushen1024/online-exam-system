@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.ClassMemberMapper">
+
+    <insert id="insert" parameterType="com.exam.entity.ClassMember"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO class_member (class_id, student_id, joined_at)
+        VALUES (#{classId}, #{studentId}, #{joinedAt})
+    </insert>
+
+    <!-- 教师端成员列表：JOIN class_info 校验 teacher_id 归属 -->
+    <select id="selectMembersPage" resultType="com.exam.entity.ClassMember">
+        SELECT cm.id, cm.class_id, cm.student_id, cm.joined_at,
+               u.username AS username, u.student_no AS student_no, u.real_name AS real_name
+        FROM class_member cm
+        INNER JOIN class_info c ON c.id = cm.class_id AND c.teacher_id = #{teacherId}
+        INNER JOIN sys_user u ON u.id = cm.student_id
+        WHERE cm.class_id = #{classId}
+        ORDER BY cm.joined_at DESC, cm.id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countMembersByTeacher" resultType="long">
+        SELECT COUNT(1)
+        FROM class_member cm
+        INNER JOIN class_info c ON c.id = cm.class_id AND c.teacher_id = #{teacherId}
+        WHERE cm.class_id = #{classId}
+    </select>
+
+    <!-- 教师移除成员：JOIN class_info 校验 teacher_id 归属 -->
+    <delete id="deleteByClassAndStudent">
+        DELETE cm
+        FROM class_member cm
+        INNER JOIN class_info c ON c.id = cm.class_id AND c.teacher_id = #{teacherId}
+        WHERE cm.class_id = #{classId} AND cm.student_id = #{studentId}
+    </delete>
+
+    <delete id="deleteByClassId">
+        DELETE FROM class_member WHERE class_id = #{classId}
+    </delete>
+
+    <!-- 学生退出班级：必须带 student_id 条件 -->
+    <delete id="deleteByStudent">
+        DELETE FROM class_member WHERE class_id = #{classId} AND student_id = #{studentId}
+    </delete>
+
+    <select id="countByClassAndStudent" resultType="int">
+        SELECT COUNT(1) FROM class_member
+        WHERE class_id = #{classId} AND student_id = #{studentId}
+    </select>
+
+    <!-- 教师名下所有班级的去重学生数：JOIN class_info 校验 teacher_id 归属 -->
+    <select id="countDistinctStudentsByTeacher" resultType="int">
+        SELECT COUNT(DISTINCT cm.student_id)
+        FROM class_member cm
+        INNER JOIN class_info c ON c.id = cm.class_id AND c.teacher_id = #{teacherId}
+    </select>
+
+</mapper>

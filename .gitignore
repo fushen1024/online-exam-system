@@ -1,0 +1,17 @@
+/target/
+/dist/
+/logs/
+/storage/
+.idea/
+*.iml
+.workbuddy/
+*.war
+*.log
+*.pem
+*.key
+*.p12
+*.jks
+.env
+.env.*
+**/jdbc.properties
+**/jdbc-local.properties

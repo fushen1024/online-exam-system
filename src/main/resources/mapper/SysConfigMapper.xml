@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.SysConfigMapper">
+
+    <sql id="Base_Column_List">
+        c.id, c.cfg_key, c.cfg_value, c.remark
+    </sql>
+
+    <select id="selectByKey" resultType="com.exam.entity.SysConfig">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sys_config c
+        WHERE c.cfg_key = #{cfgKey}
+    </select>
+
+    <select id="selectAll" resultType="com.exam.entity.SysConfig">
+        SELECT <include refid="Base_Column_List"/>
+        FROM sys_config c
+        ORDER BY c.cfg_key
+    </select>
+
+    <update id="updateValue">
+        UPDATE sys_config SET cfg_value = #{cfgValue}
+        WHERE cfg_key = #{cfgKey}
+    </update>
+
+</mapper>

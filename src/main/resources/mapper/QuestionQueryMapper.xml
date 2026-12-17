@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.QuestionQueryMapper">
+
+    <!-- 题目过滤条件：教师 + 启用 + 题型 + 难度区间 + 知识点 -->
+    <sql id="Filter_Where">
+        WHERE q.teacher_id = #{teacherId}
+          AND q.enabled = 1
+          AND q.type_id = #{typeId}
+        <if test="difficultyMin != null">
+            AND q.difficulty &gt;= #{difficultyMin}
+        </if>
+        <if test="difficultyMax != null">
+            AND q.difficulty &lt;= #{difficultyMax}
+        </if>
+        <if test="knowledgeList != null and knowledgeList.size() &gt; 0">
+            AND q.knowledge IN
+            <foreach collection="knowledgeList" item="k" open="(" separator="," close=")">#{k}</foreach>
+        </if>
+    </sql>
+
+    <select id="countAvailable" resultType="int">
+        SELECT COUNT(1) FROM question q
+        <include refid="Filter_Where"/>
+    </select>
+
+    <select id="selectIdsByFilter" resultType="java.lang.Long">
+        SELECT q.id FROM question q
+        <include refid="Filter_Where"/>
+        ORDER BY q.id ASC
+    </select>
+
+    <select id="selectByIds" resultType="com.exam.entity.Question">
+        SELECT q.id, q.type_id, q.teacher_id, q.stem, q.stem_hash, q.answer,
+               q.reference_answer, q.rubric, q.analysis, q.difficulty, q.knowledge,
+               q.default_score, q.enabled, q.created_at, q.updated_at,
+               t.name AS type_name,
+               t.answer_form AS answer_form
+        FROM question q
+        LEFT JOIN question_type t ON t.id = q.type_id
+        WHERE q.id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY q.id ASC
+    </select>
+
+    <select id="selectOptionsByQuestionIds" resultType="com.exam.entity.QuestionOption">
+        SELECT id, question_id, label, content, is_correct, sort_order
+        FROM question_option
+        WHERE question_id IN
+        <foreach collection="questionIds" item="qid" open="(" separator="," close=")">#{qid}</foreach>
+        ORDER BY question_id ASC, sort_order ASC
+    </select>
+
+    <select id="selectTypesForTeacher" resultType="com.exam.entity.QuestionType">
+        SELECT id, name, answer_form, teacher_id, sort_order, enabled, created_at, updated_at
+        FROM question_type
+        WHERE enabled = 1 AND (teacher_id IS NULL OR teacher_id = #{teacherId})
+        ORDER BY (teacher_id IS NULL) DESC, sort_order ASC, id ASC
+    </select>
+
+    <select id="selectTypeById" resultType="com.exam.entity.QuestionType">
+        SELECT id, name, answer_form, teacher_id, sort_order, enabled, created_at, updated_at
+        FROM question_type
+        WHERE id = #{id}
+    </select>
+
+    <!-- 各题型可用题量统计：内置题型 + 教师自定义题型，左连接统计 -->
+    <select id="selectTypeStats" resultType="com.exam.entity.QuestionType">
+        SELECT t.id, t.name, t.answer_form, t.teacher_id, t.sort_order, t.enabled,
+               COUNT(q.id) AS question_count
+        FROM question_type t
+        LEFT JOIN question q ON q.type_id = t.id
+                            AND q.teacher_id = #{teacherId}
+                            AND q.enabled = 1
+        WHERE t.enabled = 1 AND (t.teacher_id IS NULL OR t.teacher_id = #{teacherId})
+        GROUP BY t.id, t.name, t.answer_form, t.teacher_id, t.sort_order, t.enabled
+        ORDER BY (t.teacher_id IS NULL) DESC, t.sort_order ASC, t.id ASC
+    </select>
+
+    <select id="countByTeacher" resultType="int">
+        SELECT COUNT(1) FROM question WHERE teacher_id = #{teacherId} AND enabled = 1
+    </select>
+
+</mapper>

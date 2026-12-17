@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.ClassInfoMapper">
+
+    <sql id="Base_Column_List">
+        c.id, c.name, c.class_code, c.teacher_id, c.description, c.student_count,
+        c.created_at, c.updated_at
+    </sql>
+
+    <insert id="insert" parameterType="com.exam.entity.ClassInfo"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO class_info (name, class_code, teacher_id, description, student_count)
+        VALUES (#{name}, #{classCode}, #{teacherId}, #{description,jdbcType=VARCHAR}, #{studentCount})
+    </insert>
+
+    <!-- 编辑班级：必须带 teacher_id 条件 -->
+    <update id="update" parameterType="com.exam.entity.ClassInfo">
+        UPDATE class_info
+        SET name = #{name},
+            description = #{description,jdbcType=VARCHAR}
+        WHERE id = #{id} AND teacher_id = #{teacherId}
+    </update>
+
+    <!-- 删除班级：必须带 teacher_id 条件 -->
+    <delete id="deleteByIdAndTeacher">
+        DELETE FROM class_info WHERE id = #{id} AND teacher_id = #{teacherId}
+    </delete>
+
+    <sql id="Teacher_Where">
+        WHERE c.teacher_id = #{teacherId}
+        <if test="keyword != null and keyword != ''">
+            AND (c.name LIKE CONCAT('%', #{keyword}, '%')
+                 OR c.class_code LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+    </sql>
+
+    <!-- 教师端班级列表：必须带 teacher_id 条件 -->
+    <select id="selectByTeacherPage" resultType="com.exam.entity.ClassInfo">
+        SELECT <include refid="Base_Column_List"/>
+        FROM class_info c
+        <include refid="Teacher_Where"/>
+        ORDER BY c.created_at DESC, c.id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <select id="countByTeacher" resultType="long">
+        SELECT COUNT(1)
+        FROM class_info c
+        <include refid="Teacher_Where"/>
+    </select>
+
+    <select id="selectByTeacher" resultType="com.exam.entity.ClassInfo">
+        SELECT <include refid="Base_Column_List"/>
+        FROM class_info c
+        WHERE c.teacher_id = #{teacherId}
+        ORDER BY c.created_at DESC, c.id DESC
+    </select>
+
+    <select id="countByClassCode" resultType="int">
+        SELECT COUNT(1) FROM class_info WHERE class_code = #{classCode}
+    </select>
+
+    <!-- 重新生成班级码：必须带 teacher_id 条件 -->
+    <update id="updateClassCode">
+        UPDATE class_info SET class_code = #{classCode}
+        WHERE id = #{id} AND teacher_id = #{teacherId}
+    </update>
+
+    <!-- 以 class_member 实际行数重算冗余计数 -->
+    <update id="refreshStudentCount">
+        UPDATE class_info
+        SET student_count = (SELECT COUNT(1) FROM class_member WHERE class_id = #{id})
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectByClassCode" resultType="com.exam.entity.ClassInfo">
+        SELECT <include refid="Base_Column_List"/>
+        FROM class_info c
+        WHERE c.class_code = #{classCode}
+    </select>
+
+    <!-- 学生端：我的班级列表，必须带 student_id 条件 -->
+    <select id="selectByStudent" resultType="com.exam.dto.clazz.StudentClassVO">
+        SELECT c.id, c.name, c.class_code, c.description, c.student_count,
+               t.real_name AS teacher_name,
+               cm.joined_at AS joined_at
+        FROM class_member cm
+        INNER JOIN class_info c ON c.id = cm.class_id
+        LEFT JOIN sys_user t ON t.id = c.teacher_id
+        WHERE cm.student_id = #{studentId}
+        ORDER BY cm.joined_at DESC, c.id DESC
+    </select>
+
+</mapper>

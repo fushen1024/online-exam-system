@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.CameraSnapshotMapper">
+
+    <sql id="Base_Column_List">
+        s.id, s.exam_id, s.paper_id, s.student_id, s.file_path, s.file_size,
+        s.captured_at, s.expire_at, s.deleted, s.deleted_at
+    </sql>
+
+    <insert id="insert" parameterType="com.exam.entity.CameraSnapshot"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO camera_snapshot (exam_id, paper_id, student_id, file_path, file_size,
+                                     captured_at, expire_at, deleted)
+        VALUES (#{examId}, #{paperId}, #{studentId}, #{filePath}, #{fileSize},
+                #{capturedAt}, #{expireAt}, 0)
+    </insert>
+
+    <select id="selectById" resultType="com.exam.entity.CameraSnapshot">
+        SELECT <include refid="Base_Column_List"/>
+        FROM camera_snapshot s
+        WHERE s.id = #{id}
+    </select>
+
+    <select id="selectByPaperId" resultType="com.exam.entity.CameraSnapshot">
+        SELECT <include refid="Base_Column_List"/>
+        FROM camera_snapshot s
+        WHERE s.paper_id = #{paperId}
+        ORDER BY s.captured_at ASC, s.id ASC
+    </select>
+
+    <select id="countByPaperId" resultType="int">
+        SELECT COUNT(1) FROM camera_snapshot WHERE paper_id = #{paperId}
+    </select>
+
+    <!-- 过期扫描，走 idx_expire(deleted, expire_at) -->
+    <select id="selectExpired" resultType="com.exam.entity.CameraSnapshot">
+        SELECT <include refid="Base_Column_List"/>
+        FROM camera_snapshot s
+        WHERE s.deleted = 0 AND s.expire_at &lt; #{now}
+        ORDER BY s.expire_at ASC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 只标记删除，保留数据库行便于审计 -->
+    <update id="markDeleted">
+        UPDATE camera_snapshot SET deleted = 1, deleted_at = NOW()
+        WHERE id = #{id} AND deleted = 0
+    </update>
+
+</mapper>

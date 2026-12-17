@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.MessageReadMapper">
+
+    <!-- 发布消息时为每个目标用户批量插入未读记录 -->
+    <insert id="batchInsert">
+        INSERT INTO message_read (message_id, user_id, is_read)
+        VALUES
+        <foreach collection="list" item="item" separator=",">
+            (#{item.messageId}, #{item.userId}, #{item.isRead})
+        </foreach>
+    </insert>
+
+    <insert id="insert" parameterType="com.exam.entity.MessageRead"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO message_read (message_id, user_id, is_read, read_at)
+        VALUES (#{messageId}, #{userId}, #{isRead}, #{readAt,jdbcType=TIMESTAMP})
+    </insert>
+
+    <!-- 未读数 = COUNT(*) WHERE user_id=? AND is_read=0 -->
+    <select id="countUnread" resultType="int">
+        SELECT COUNT(1) FROM message_read
+        WHERE user_id = #{userId} AND is_read = 0
+    </select>
+
+    <!-- 标记单条已读：必须带 user_id 条件 -->
+    <update id="markRead">
+        UPDATE message_read
+        SET is_read = 1, read_at = #{readAt}
+        WHERE message_id = #{messageId} AND user_id = #{userId} AND is_read = 0
+    </update>
+
+    <!-- 全部标记已读：必须带 user_id 条件 -->
+    <update id="markAllRead">
+        UPDATE message_read
+        SET is_read = 1, read_at = #{readAt}
+        WHERE user_id = #{userId} AND is_read = 0
+    </update>
+
+    <select id="countByMessageAndUser" resultType="int">
+        SELECT COUNT(1) FROM message_read
+        WHERE message_id = #{messageId} AND user_id = #{userId}
+    </select>
+
+</mapper>

@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.QuestionTypeMapper">
+
+    <sql id="Base_Column_List">
+        t.id, t.name, t.answer_form, t.teacher_id, t.sort_order, t.enabled, t.created_at, t.updated_at
+    </sql>
+
+    <!-- 教师可见题型：内置（teacher_id IS NULL）+ 本人自定义 -->
+    <sql id="Visible_Where">
+        WHERE (t.teacher_id IS NULL OR t.teacher_id = #{teacherId})
+    </sql>
+
+    <!-- 题型列表（含该题型下可用题目数）：必须带 teacher_id 条件 -->
+    <select id="selectWithCount" resultType="com.exam.entity.QuestionType">
+        SELECT <include refid="Base_Column_List"/>,
+               COUNT(q.id) AS question_count
+        FROM question_type t
+        LEFT JOIN question q ON q.type_id = t.id
+                            AND q.teacher_id = #{teacherId}
+                            AND q.enabled = 1
+        <include refid="Visible_Where"/>
+        GROUP BY t.id, t.name, t.answer_form, t.teacher_id, t.sort_order, t.enabled, t.created_at, t.updated_at
+        ORDER BY (t.teacher_id IS NULL) DESC, t.sort_order ASC, t.id ASC
+    </select>
+
+    <!-- 启用中的题型（下拉用） -->
+    <select id="selectEnabled" resultType="com.exam.entity.QuestionType">
+        SELECT <include refid="Base_Column_List"/>
+        FROM question_type t
+        <include refid="Visible_Where"/>
+          AND t.enabled = 1
+        ORDER BY (t.teacher_id IS NULL) DESC, t.sort_order ASC, t.id ASC
+    </select>
+
+    <!-- 教师可见的全部题型（含已停用），导出用 -->
+    <select id="selectAllVisible" resultType="com.exam.entity.QuestionType">
+        SELECT <include refid="Base_Column_List"/>
+        FROM question_type t
+        <include refid="Visible_Where"/>
+        ORDER BY (t.teacher_id IS NULL) DESC, t.sort_order ASC, t.id ASC
+    </select>
+
+    <select id="selectByIdAndTeacher" resultType="com.exam.entity.QuestionType">
+        SELECT <include refid="Base_Column_List"/>
+        FROM question_type t
+        <include refid="Visible_Where"/>
+          AND t.id = #{id}
+    </select>
+
+    <select id="selectByNameAndTeacher" resultType="com.exam.entity.QuestionType">
+        SELECT <include refid="Base_Column_List"/>
+        FROM question_type t
+        <include refid="Visible_Where"/>
+          AND t.name = #{name}
+        ORDER BY (t.teacher_id IS NULL) DESC, t.id ASC
+        LIMIT 1
+    </select>
+
+    <select id="countByNameAndTeacher" resultType="int">
+        SELECT COUNT(1)
+        FROM question_type t
+        <include refid="Visible_Where"/>
+          AND t.name = #{name}
+    </select>
+
+    <insert id="insert" parameterType="com.exam.entity.QuestionType"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO question_type (name, answer_form, teacher_id, sort_order, enabled)
+        VALUES (#{name}, #{answerForm}, #{teacherId}, #{sortOrder}, #{enabled})
+    </insert>
+
+    <!-- 自定义题型：可改 name / sort_order，不可改 answer_form；必须带 teacher_id 条件 -->
+    <update id="updateCustom">
+        UPDATE question_type
+        SET name = #{name},
+            sort_order = #{sortOrder}
+        WHERE id = #{id} AND teacher_id = #{teacherId}
+    </update>
+
+    <!-- 内置题型：仅可改排序 -->
+    <update id="updateBuiltinSortOrder">
+        UPDATE question_type
+        SET sort_order = #{sortOrder}
+        WHERE id = #{id} AND teacher_id IS NULL
+    </update>
+
+    <!-- 启用 / 停用自定义题型：必须带 teacher_id 条件 -->
+    <update id="updateEnabled">
+        UPDATE question_type
+        SET enabled = #{enabled}
+        WHERE id = #{id} AND teacher_id = #{teacherId}
+    </update>
+
+    <select id="countQuestions" resultType="int">
+        SELECT COUNT(1) FROM question
+        WHERE type_id = #{typeId} AND teacher_id = #{teacherId} AND enabled = 1
+    </select>
+
+</mapper>

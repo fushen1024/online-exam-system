@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.ExamGradeMapper">
+
+    <sql id="Base_Column_List">
+        g.id, g.paper_id, g.exam_id, g.student_id, g.objective_score, g.subjective_score,
+        g.total_score, g.full_score, g.llm_status, g.teacher_reviewed, g.reviewed_at,
+        g.created_at, g.updated_at
+    </sql>
+
+    <!-- 幂等写入：唯一键 uk_paper 冲突时只更新汇总字段 -->
+    <insert id="upsert" parameterType="com.exam.entity.ExamGrade"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO exam_grade
+            (paper_id, exam_id, student_id, objective_score, subjective_score,
+             total_score, full_score, llm_status, teacher_reviewed, reviewed_at)
+        VALUES
+            (#{paperId}, #{examId}, #{studentId}, #{objectiveScore}, #{subjectiveScore},
+             #{totalScore}, #{fullScore}, #{llmStatus}, #{teacherReviewed}, #{reviewedAt})
+        ON DUPLICATE KEY UPDATE
+            exam_id          = VALUES(exam_id),
+            student_id       = VALUES(student_id),
+            objective_score  = VALUES(objective_score),
+            subjective_score = VALUES(subjective_score),
+            total_score      = VALUES(total_score),
+            full_score       = VALUES(full_score),
+            llm_status       = VALUES(llm_status),
+            teacher_reviewed = VALUES(teacher_reviewed),
+            reviewed_at      = VALUES(reviewed_at)
+    </insert>
+
+    <select id="selectByPaperId" resultType="com.exam.entity.ExamGrade">
+        SELECT <include refid="Base_Column_List"/>
+        FROM exam_grade g
+        WHERE g.paper_id = #{paperId}
+    </select>
+
+    <!-- 复核 / 成绩详情：补齐学生与试卷信息 -->
+    <select id="selectDetailByPaperId" resultType="com.exam.entity.ExamGrade">
+        SELECT <include refid="Base_Column_List"/>,
+               u.student_no     AS student_no,
+               u.real_name      AS real_name,
+               p.paper_no       AS paper_no,
+               p.switch_count   AS switch_count,
+               p.submit_type    AS submit_type,
+               p.submitted_at   AS submitted_at,
+               e.title          AS exam_title
+        FROM exam_grade g
+        INNER JOIN exam_paper p ON p.id = g.paper_id
+        INNER JOIN sys_user u ON u.id = g.student_id
+        INNER JOIN exam e ON e.id = g.exam_id
+        WHERE g.paper_id = #{paperId}
+    </select>
+
+    <!-- 教师成绩列表：仅统计已交卷试卷 -->
+    <select id="selectRowsByExamId" resultType="com.exam.dto.grade.GradeRowVO">
+        SELECT g.paper_id          AS paperId,
+               g.exam_id           AS examId,
+               g.student_id        AS studentId,
+               g.objective_score   AS objectiveScore,
+               g.subjective_score  AS subjectiveScore,
+               g.total_score       AS totalScore,
+               g.full_score        AS fullScore,
+               g.llm_status        AS llmStatus,
+               g.teacher_reviewed  AS teacherReviewed,
+               u.student_no        AS studentNo,
+               u.real_name         AS realName,
+               p.paper_no          AS paperNo,
+               p.switch_count      AS switchCount,
+               p.submit_type       AS submitType,
+               p.submitted_at      AS submittedAt,
+               (SELECT COUNT(1) FROM exam_paper_question q
+                 WHERE q.paper_id = g.paper_id AND q.answer_form = 'TEXT') AS subjectiveCount,
+               (SELECT COUNT(1) FROM exam_paper_question q
+                 WHERE q.paper_id = g.paper_id AND q.answer_form = 'TEXT'
+                   AND q.got_score IS NULL) AS ungradedCount
+        FROM exam_grade g
+        INNER JOIN exam_paper p ON p.id = g.paper_id
+        INNER JOIN sys_user u ON u.id = g.student_id
+        WHERE g.exam_id = #{examId}
+          AND p.status IN ('SUBMITTED', 'FORCE_SUBMITTED')
+        ORDER BY u.student_no ASC
+    </select>
+
+    <!-- 学生成绩列表：必须已发布 + 本人 + 已交卷 -->
+    <select id="selectPublishedByStudent" resultType="com.exam.entity.ExamGrade">
+        SELECT <include refid="Base_Column_List"/>,
+               e.title       AS exam_title,
+               p.paper_no    AS paper_no,
+               p.submit_type AS submit_type,
+               p.submitted_at AS submitted_at
+        FROM exam_grade g
+        INNER JOIN exam_paper p ON p.id = g.paper_id
+        INNER JOIN exam e ON e.id = g.exam_id
+        WHERE g.student_id = #{studentId}
+          AND e.grade_published = 1
+          AND p.status IN ('SUBMITTED', 'FORCE_SUBMITTED')
+        ORDER BY p.submitted_at DESC
+    </select>
+
+    <update id="updateLlmStatus">
+        UPDATE exam_grade SET llm_status = #{llmStatus}
+        WHERE paper_id = #{paperId}
+    </update>
+
+    <update id="updateScores">
+        UPDATE exam_grade
+        SET objective_score  = #{objectiveScore},
+            subjective_score = #{subjectiveScore},
+            total_score      = #{totalScore},
+            full_score       = #{fullScore},
+            llm_status       = #{llmStatus},
+            teacher_reviewed = #{teacherReviewed},
+            reviewed_at      = CASE WHEN #{teacherReviewed} = 1 THEN NOW() ELSE NULL END
+        WHERE paper_id = #{paperId}
+    </update>
+
+    <!-- 及格线：卷面满分的 60% -->
+    <select id="selectScoreStat" resultType="java.util.LinkedHashMap">
+        SELECT COUNT(1)                                                    AS paperCount,
+               AVG(g.total_score)                                          AS avgScore,
+               MAX(g.total_score)                                          AS maxScore,
+               MIN(g.total_score)                                          AS minScore,
+               SUM(CASE WHEN g.total_score &gt;= g.full_score * 0.6 THEN 1 ELSE 0 END) AS passCount,
+               MAX(g.full_score)                                           AS fullScore
+        FROM exam_grade g
+        INNER JOIN exam_paper p ON p.id = g.paper_id
+        WHERE g.exam_id = #{examId}
+          AND p.status IN ('SUBMITTED', 'FORCE_SUBMITTED')
+    </select>
+
+</mapper>

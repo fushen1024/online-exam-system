@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.exam.mapper.ExamAnswerMapper">
+
+    <sql id="Base_Column_List">
+        a.id, a.paper_id, a.paper_question_id, a.answer_text, a.answer_choice,
+        a.saved_at, a.updated_count
+    </sql>
+
+    <!-- 自动保存：唯一约束 (paper_id, paper_question_id) + ON DUPLICATE KEY UPDATE 保证幂等 -->
+    <insert id="upsert" parameterType="com.exam.entity.ExamAnswer"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO exam_answer (paper_id, paper_question_id, answer_text, answer_choice,
+                                 saved_at, updated_count)
+        VALUES (#{paperId}, #{paperQuestionId}, #{answerText}, #{answerChoice},
+                NOW(), 1)
+        ON DUPLICATE KEY UPDATE
+            answer_text   = VALUES(answer_text),
+            answer_choice = VALUES(answer_choice),
+            saved_at      = NOW(),
+            updated_count = updated_count + 1
+    </insert>
+
+    <select id="selectByPaperId" resultType="com.exam.entity.ExamAnswer">
+        SELECT <include refid="Base_Column_List"/>
+        FROM exam_answer a
+        WHERE a.paper_id = #{paperId}
+        ORDER BY a.paper_question_id ASC
+    </select>
+
+    <select id="selectByPaperQuestion" resultType="com.exam.entity.ExamAnswer">
+        SELECT <include refid="Base_Column_List"/>
+        FROM exam_answer a
+        WHERE a.paper_id = #{paperId} AND a.paper_question_id = #{paperQuestionId}
+    </select>
+
+    <select id="countAnswered" resultType="int">
+        SELECT COUNT(1) FROM exam_answer
+        WHERE paper_id = #{paperId}
+          AND (answer_choice IS NOT NULL OR (answer_text IS NOT NULL AND answer_text &lt;&gt; ''))
+    </select>
+
+    <delete id="deleteByPaperId">
+        DELETE FROM exam_answer WHERE paper_id = #{paperId}
+    </delete>
+
+</mapper>
